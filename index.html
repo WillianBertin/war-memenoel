@@ -6,6 +6,7 @@
   <title>War Memenoel — Ultra Edition 3D (V26)</title>
   <link rel="stylesheet" href="style.css">
   <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
   <meta name="theme-color" content="#ff0055">
   <meta name="apple-mobile-web-app-capable" content="yes">
 </head>
@@ -13,6 +14,7 @@
   <div id="box">
     <canvas id="c" width="600" height="760"></canvas>
     <div id="crt-overlay"></div>
+
     <div id="hud">
       <div>FASE <span id="lvl" style="color:#ffcc00;">1</span><span id="lvl-max">/22</span></div>
       <div>ARMA <span id="wpn-lvl" style="color:#ffaa00;">NV.1</span></div>
@@ -24,8 +26,11 @@
       <button id="btn-crt" class="hud-btn" type="button">CRT</button>
       <button id="btn-pause" class="hud-btn" type="button">PAUSAR</button>
       <button id="btn-som" class="hud-btn" type="button">SOM</button>
+      <div id="sector-prog-wrap"><div id="sector-prog-bar"></div></div>
     </div>
+
     <div id="toast-conquista">🏆 CONQUISTA DESBLOQUEADA!</div>
+
     <div id="hud-bot">
       <div class="bot-left">
         <button id="btn-bt-mob" class="act-btn" type="button">⏳ BT</button>
@@ -41,25 +46,25 @@
         <h1>WAR MEMENOEL</h1>
 
         <div class="menu-tabs">
-          <button class="tab-btn active" type="button" onclick="mudarAba('hangar', this)">🚀 HANGAR</button>
-          <button class="tab-btn" type="button" onclick="mudarAba('upgrades', this)">🔧 UPGRADES</button>
-          <button class="tab-btn" type="button" onclick="mudarAba('ranking', this)">🏆 RANK</button>
-          <button class="tab-btn" type="button" onclick="mudarAba('conquistas', this)">🎖️ CONQ</button>
+          <button class="tab-btn active" type="button" data-tab="hangar">🚀 HANGAR</button>
+          <button class="tab-btn" type="button" data-tab="upgrades">🔧 UPGRADES</button>
+          <button class="tab-btn" type="button" data-tab="ranking">🏆 RANK</button>
+          <button class="tab-btn" type="button" data-tab="conquistas">🎖️ CONQ</button>
         </div>
 
         <div id="tab-hangar" class="tab-panel">
           <div class="ship-select-box">
-            <div class="ship-option selected" data-ship="1" onclick="selecionarNave(1)">
+            <div class="ship-option selected" data-ship="1">
               <canvas class="ship-preview" id="prev-1" width="60" height="52"></canvas>
               <strong style="color:#00f3ff; font-size:10px;">Interceptor V-1</strong>
               <span>Ágil • Delta</span>
             </div>
-            <div class="ship-option" data-ship="2" onclick="selecionarNave(2)">
+            <div class="ship-option" data-ship="2">
               <canvas class="ship-preview" id="prev-2" width="60" height="52"></canvas>
               <strong style="color:#ff0055; font-size:10px;">Destruidor Plasma</strong>
               <span>Pesado • HP+</span>
             </div>
-            <div class="ship-option" data-ship="3" onclick="selecionarNave(3)">
+            <div class="ship-option" data-ship="3">
               <canvas class="ship-preview" id="prev-3" width="60" height="52"></canvas>
               <strong style="color:#ffee00; font-size:10px;">Artilharia Quantum</strong>
               <span>Mísseis • Salva</span>
@@ -73,10 +78,12 @@
           </div>
 
           <input type="text" id="nome-inicio" placeholder="[ INSIRA SEU APELIDO ]" maxlength="14">
+
           <div class="hangar-row">
             <span>COR: <input type="color" id="cor-nave" value="#00f3ff"></span>
             <span>SETOR: <select id="select-fase"></select></span>
           </div>
+
           <button id="btn-play" type="button" class="btn">INICIAR MISSÃO</button>
           <button id="btn-endless" type="button" class="btn btn-sec hidden">∞ MODO INFINITO</button>
           <p class="ctrl-hint">Mouse/Toque: Mover • Espaço: Laser • Shift: Bullet Time • E: Dash • P: Pausa</p>
@@ -86,15 +93,15 @@
           <div class="cred-tag">💰 CRÉDITOS: <strong id="cred-val">0</strong></div>
           <div class="shop-box">
             <span style="font-size:10px; text-align:left;">❤️ Casco Reforçado (+15 HP) <small id="upg-hp-lv">Nv.0/5</small></span>
-            <button onclick="comprarUpgradePermanente('hp')" type="button" class="hud-btn">500 CR</button>
+            <button data-upg="hp" type="button" class="hud-btn">500 CR</button>
           </div>
           <div class="shop-box">
             <span style="font-size:10px; text-align:left;">⚡ Propulsor Dash/BT (+15%) <small id="upg-bt-lv">Nv.0/5</small></span>
-            <button onclick="comprarUpgradePermanente('bt')" type="button" class="hud-btn">600 CR</button>
+            <button data-upg="bt" type="button" class="hud-btn">600 CR</button>
           </div>
           <div class="shop-box">
             <span style="font-size:10px; text-align:left;">🤖 Drones Turbinados (+20% Dano) <small id="upg-dr-lv">Nv.0/5</small></span>
-            <button onclick="comprarUpgradePermanente('dr')" type="button" class="hud-btn">700 CR</button>
+            <button data-upg="dr" type="button" class="hud-btn">700 CR</button>
           </div>
           <p class="ctrl-hint">Você ganha 10% da sua pontuação em créditos ao concluir cada setor ou partida.</p>
         </div>
@@ -130,30 +137,34 @@
       <div class="card">
         <h2 id="m-tit" style="color:#ff0055; margin-bottom:8px; font-size:22px; font-weight: 900;">SETOR CONCLUÍDO</h2>
         <p id="m-desc" class="sub">Relatório de telemetria e classificação:</p>
+
         <div id="shop-container" style="display:none; margin-bottom: 10px;">
           <h4 style="color: #00f3ff; font-size:10.5px; text-transform: uppercase; margin-bottom:6px;">🛒 LOJA DE UPGRADES DO SETOR</h4>
           <div class="shop-box">
             <span style="font-size:10px; text-align:left;">❤️ Reparar Casco (+35 HP)</span>
-            <button onclick="comprarLoja('hp')" type="button" class="hud-btn" style="padding:4px 8px;">250 PTS</button>
+            <button data-shop="hp" type="button" class="hud-btn" style="padding:4px 8px;">250 PTS</button>
           </div>
           <div class="shop-box">
             <span style="font-size:10px; text-align:left;">⚡ Upgrade de Arma (+1 Nv)</span>
-            <button onclick="comprarLoja('arma')" type="button" class="hud-btn" style="padding:4px 8px;">500 PTS</button>
+            <button data-shop="arma" type="button" class="hud-btn" style="padding:4px 8px;">500 PTS</button>
           </div>
           <div class="shop-box">
             <span style="font-size:10px; text-align:left;">🛡️ Ativar Escudo Espacial</span>
-            <button onclick="comprarLoja('escudo')" type="button" class="hud-btn" style="padding:4px 8px;">400 PTS</button>
+            <button data-shop="escudo" type="button" class="hud-btn" style="padding:4px 8px;">400 PTS</button>
           </div>
         </div>
+
         <div id="stats-container" class="stats-box">
           <div>Inimigos Destruídos: <strong id="stat-abates" style="color: #00f3ff;">0</strong></div>
           <div>Precisão de Disparos: <strong id="stat-precisao" style="color: #00ff88;">100%</strong></div>
           <div>Pontuação Acumulada: <strong id="stat-pts" style="color: #ffee00;">0</strong></div>
         </div>
+
         <input type="text" id="nome-modal" placeholder="[ INSIRA SEU APELIDO ]" maxlength="14">
         <button id="btn-ok" type="button" class="btn">PRÓXIMO SETOR</button>
         <button id="btn-restart-f1-modal" type="button" class="btn btn-warn">VOLTAR PARA A FASE 1</button>
         <button id="btn-menu" type="button" class="btn btn-sec">TELA INICIAL</button>
+
         <div class="rank-box">
           <h4>Ranking Global / Local</h4>
           <div id="rank-modal"></div>
