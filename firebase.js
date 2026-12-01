@@ -19,24 +19,44 @@ try {
   const rankingRef = ref(db, 'ranking_unico');
 
   window.enviarPontuacaoFirebase = async function(nome, faseAtual, pts, iconeNave) {
-    const chavePiloto = nome.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '_');
+    if (typeof nome !== 'string') return;
+    const nomeLimpo = nome.trim().slice(0, 14);
+    const chavePiloto = nomeLimpo.toLowerCase().replace(/[^a-z0-9_-]/g, '_');
     if (!chavePiloto) return;
+
+    const ptsNovos = Math.floor(Number(pts));
+    const faseNova = Math.floor(Number(faseAtual));
+    if (!Number.isFinite(ptsNovos) || ptsNovos <= 0 || !Number.isFinite(faseNova) || faseNova < 1) return;
+
+    const navesPermitidas = ['🚀', '🔥', '⚡'];
+    const naveSegura = navesPermitidas.includes(iconeNave) ? iconeNave : '🚀';
+
     const pilotoRef = ref(db, 'ranking_unico/' + chavePiloto);
     const snapshot = await get(pilotoRef);
-    const ptsNovos = Number(pts);
+
     if (!snapshot.exists() || ptsNovos > (snapshot.val().pts || 0)) {
-      await set(pilotoRef, { nome: nome.trim(), fase: Number(faseAtual), pts: ptsNovos, nave: iconeNave || '🚀', data: Date.now() });
+      await set(pilotoRef, {
+        nome: nomeLimpo,
+        fase: faseNova,
+        pts: ptsNovos,
+        nave: naveSegura,
+        data: Date.now()
+      });
     }
   };
 
   const top5Query = query(rankingRef, orderByChild('pts'), limitToLast(5));
   onValue(top5Query, (snapshot) => {
     const lista = [];
-    snapshot.forEach((child) => { lista.push(child.val()); });
+    snapshot.forEach((child) => {
+      lista.push(child.val());
+    });
     lista.sort((a, b) => b.pts - a.pts);
     if (lista.length > 0) {
       window.rankingGlobal = lista;
-      if (typeof window.desenharRankingNaTela === 'function') window.desenharRankingNaTela(lista);
+      if (typeof window.desenharRankingNaTela === 'function') {
+        window.desenharRankingNaTela(lista);
+      }
     }
   });
 } catch (err) {
