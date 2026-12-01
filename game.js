@@ -3,7 +3,8 @@ var isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || window.i
 var estado = 'INICIO', modo = 'PROX', fase = 1, maxFaseSalva = 1, pontos = 0, combo = 1, comboT = 0;
 var modoInfinito = false, q = 0, abates = 0, totalAbatesPartida = 0, tirosDisparados = 0, tirosAcertados = 0, metaAbates = 24;
 var chefeOn = false, miniChefeOn = false, tremor = 0, flashTela = 0, mudo = false, ac = null;
-var alertaChefeT = 0, nomeAlertaChefe = '', bgmTimer = null, bgmPasso = 0, raioFlash = 0;
+var alertaChefeT = 0, nomeAlertaChefe = '', bannerOndaT = 0, textoBannerOnda = '';
+var bgmTimer = null, bgmPasso = 0, raioFlash = 0;
 var tipoNaveSelecionada = 1, bulletTimeAtivo = false, bulletTimeCooldown = 120;
 var btTeclado = false, btTouch = false, gpBtAnterior = false, hitstop = 0;
 var corCustomizadaNave = '#00f3ff', ultimoTempo = 0, intervaloFps = 1000 / 60;
@@ -31,19 +32,44 @@ var PERFIS_NAVE = {
 var nave = { x: 300, y: 650, hp: 100, maxHp: 100, t: 0, arma: 1, ult: 0, laserT: 0, escudoT: 0, dashT: 0, dashCd: 0, invulnT: 0, tilt: 0, drones: 2, rastro: [] };
 var tiros = [], tChefe = [], inimigos = [], itens = [], parts = [], ondas = [], estrelas = [], meteoros = [], textosDano = [], clima = [], raiosChefe = [], bombasChefe = [];
 var chefe = null, miniChefe = null, teclas = {}, alvoX = 300, alvoY = 650, tocando = false;
-var gradFundoCache = null, faseGradCache = -1;
+var gradFundoCache = null, faseGradCache = '';
+
+function obterTipoChefeFase(nFase) {
+  if (modoInfinito) {
+    var ciclo = (nFase - 1) % 3;
+    if (ciclo === 0) return 'NOEL';
+    if (ciclo === 1) return 'DEUS';
+    return 'GRINCH';
+  }
+  if (nFase === 21) return 'DEUS';
+  if (nFase >= 22) return 'GRINCH';
+  return 'NOEL';
+}
+
+function obterMultPontos() {
+  if (!modoInfinito) return 1;
+  return 1 + ((fase - 1) * 0.25);
+}
+
+function obterNivelDificuldade() {
+  if (!modoInfinito) return fase;
+  return Math.min(25, 2 + Math.floor((fase - 1) * 1.6));
+}
 
 function obterGradFundo() {
-  if (faseGradCache === fase && gradFundoCache) return gradFundoCache;
-  faseGradCache = fase;
+  var chaveGrad = fase + '_' + (modoInfinito ? 1 : 0);
+  if (faseGradCache === chaveGrad && gradFundoCache) return gradFundoCache;
+  faseGradCache = chaveGrad;
   var g = ctx.createRadialGradient(300, 380, 50, 300, 380, 520);
-  if (fase >= 22) {
+  var tipo = obterTipoChefeFase(fase);
+
+  if (tipo === 'GRINCH') {
     g.addColorStop(0, '#004d26');
     g.addColorStop(1, '#020a04');
-  } else if (fase === 21) {
+  } else if (tipo === 'DEUS') {
     g.addColorStop(0, '#4a0066');
     g.addColorStop(1, '#0a0014');
-  } else if (fase >= 19) {
+  } else if (fase >= 19 || (modoInfinito && fase >= 7)) {
     g.addColorStop(0, '#5e0f22');
     g.addColorStop(1, '#040106');
   } else if (fase % 3 === 0) {
@@ -239,7 +265,7 @@ function resetarEstadoPartida() {
   var perfil = PERFIS_NAVE[tipoNaveSelecionada] || PERFIS_NAVE[1];
   pontos = 0; combo = 1; comboT = 0; totalAbatesPartida = 0; tirosDisparados = 0; tirosAcertados = 0;
   bulletTimeAtivo = false; bulletTimeCooldown = 120;
-  btTeclado = false; btTouch = false; gpBtAnterior = false; hitstop = 0;
+  btTeclado = false; btTouch = false; gpBtAnterior = false; hitstop = 0; bannerOndaT = 0;
   nave.x = 300; nave.y = 650; alvoX = 300; alvoY = 650; nave.rastro = [];
   nave.maxHp = perfil.hpInicial + (upgPerm.hp * 15);
   nave.hp = nave.maxHp;
@@ -315,11 +341,13 @@ function tocarBatidaMusica() {
     var notasChefe = [98, 103.83, 98, 116.54, 98, 130.81, 116.54, 103.83];
     var notasDeus = [146.83, 174.61, 220, 196, 261.63, 220, 293.66, 220];
     var notasGrinch = [82.41, 87.31, 98, 87.31, 110, 98, 87.31, 73.42];
-    var escala = (chefeOn && fase >= 22) ? notasGrinch : ((chefeOn && fase === 21) ? notasDeus : ((chefeOn || fase >= 15) ? notasChefe : notasNormais));
+    var dif = obterNivelDificuldade();
+    var tipoAtual = obterTipoChefeFase(fase);
+    var escala = (chefeOn && tipoAtual === 'GRINCH') ? notasGrinch : ((chefeOn && tipoAtual === 'DEUS') ? notasDeus : ((chefeOn || dif >= 15) ? notasChefe : notasNormais));
     var freq = escala[bgmPasso % escala.length];
     bgmPasso++;
     var osc = ac.createOscillator(), gain = ac.createGain();
-    osc.type = (chefeOn || fase >= 15) ? 'sawtooth' : 'triangle';
+    osc.type = (chefeOn || dif >= 15) ? 'sawtooth' : 'triangle';
     osc.frequency.setValueAtTime(freq, ac.currentTime);
     gain.gain.setValueAtTime(0.035, ac.currentTime);
     gain.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + 0.18);
@@ -332,7 +360,8 @@ function tocarBatidaMusica() {
 
 function iniciarMusica() {
   if (bgmTimer) clearInterval(bgmTimer);
-  bgmTimer = setInterval(tocarBatidaMusica, fase >= 19 ? 150 : (fase >= 15 ? 175 : 210));
+  var dif = obterNivelDificuldade();
+  bgmTimer = setInterval(tocarBatidaMusica, dif >= 19 ? 150 : (dif >= 15 ? 175 : 210));
 }
 
 function criarParticulas(x, y, cor, qtd, ondaChoque) {
@@ -366,11 +395,16 @@ function reiniciarParaFase1() {
   estado = 'JOGANDO';
 }
 
-function iniciarFase(numFase) {
+function iniciarFase(numFase, manterProjeteis) {
   fase = numFase; abates = 0; chefeOn = false; miniChefeOn = false; chefe = null; miniChefe = null;
-  tiros = []; tChefe = []; inimigos = []; itens = []; meteoros = []; textosDano = []; raiosChefe = []; bombasChefe = [];
+  if (!manterProjeteis) {
+    tiros = []; tChefe = []; inimigos = []; itens = []; meteoros = []; textosDano = []; raiosChefe = []; bombasChefe = [];
+  } else {
+    tChefe = []; raiosChefe = []; bombasChefe = [];
+  }
   alertaChefeT = 0;
-  metaAbates = fase >= 15 ? (42 + (fase * 3)) : (24 + (fase * 2));
+  var dif = obterNivelDificuldade();
+  metaAbates = modoInfinito ? (18 + (fase * 5)) : (dif >= 15 ? (42 + (fase * 3)) : (24 + (fase * 2)));
   document.getElementById('lvl').textContent = fase;
   document.getElementById('lvl-max').textContent = modoInfinito ? ' ∞' : '/22';
   document.getElementById('pause-screen').classList.add('hidden');
@@ -396,14 +430,18 @@ function obterCoresChefao(nFase) {
 function invocarMiniChefe() {
   if (miniChefeOn || chefeOn) return;
   miniChefeOn = true;
-  var vidaMini = fase >= 15 ? (420 + fase * 85) : (180 + fase * 40), cores = obterCoresChefao(fase);
+  var dif = obterNivelDificuldade();
+  var vidaMini = modoInfinito ? (240 + fase * 90) : (dif >= 15 ? (420 + fase * 85) : (180 + fase * 40));
+  var cores = obterCoresChefao(fase);
+  var tipoMini = obterTipoChefeFase(fase);
+  var nomeMini = tipoMini === 'GRINCH' ? 'GRINCH MECÂNICO' : (tipoMini === 'DEUS' ? 'ARCANJO DO NATAL' : 'MINI-NOEL S' + fase);
   miniChefe = {
     x: 300, y: -80, alvoY: 180,
-    vx: (fase >= 15 ? 3.2 : 2.2) + (fase * 0.06),
+    vx: (dif >= 15 ? 3.2 : 2.2) + (dif * 0.06),
     hp: vidaMini, maxHp: vidaMini, r: 40, hitFlash: 0,
     corAura: cores.prim, corPrim: cores.aura,
-    tipo: fase >= 22 ? 'GRINCH' : 'NOEL',
-    nome: fase >= 22 ? 'GRINCH MECÂNICO' : 'MINI-NOEL S' + fase
+    tipo: tipoMini,
+    nome: nomeMini
   };
   som(180, 'sawtooth', 0.5, 0.12, 60);
 }
@@ -412,20 +450,89 @@ function invocarChefe() {
   if (chefeOn) return;
   chefeOn = true;
   alertaChefeT = 140;
-  var isHardcore = (fase >= 15), isInferno = (fase >= 19);
-  var vidaMax = isInferno ? (fase >= 22 ? 18000 + (fase - 22) * 3500 : 13000) : (isHardcore ? (1200 + fase * 180) : (240 + fase * 40));
-  var velBase = isInferno ? 5.2 : (isHardcore ? 3.2 : 1.5), cores = obterCoresChefao(fase);
-  var tipoChefe = fase === 21 ? 'DEUS' : (fase >= 22 ? 'GRINCH' : 'NOEL');
-  nomeAlertaChefe = tipoChefe === 'GRINCH' ? 'O GRINCH CIBERNÉTICO SUPREMO' : (tipoChefe === 'DEUS' ? 'DEUS DO NATAL' : (fase === 20 ? 'PAPAI NOEL SUPREMO' : 'PAPAI NOEL S' + fase));
+  var dif = obterNivelDificuldade();
+  var isHardcore = (dif >= 15), isInferno = (dif >= 19);
+  var vidaBase;
+  if (modoInfinito) {
+    vidaBase = Math.round(450 + fase * 320 + Math.pow(fase, 1.55) * 120);
+  } else {
+    vidaBase = isInferno ? (fase >= 22 ? 18000 : 13000) : (isHardcore ? (1200 + fase * 180) : (240 + fase * 40));
+  }
+  var vidaMax = vidaBase * 3;
+  var velBase = isInferno ? 5.2 : (isHardcore ? 3.2 : (1.5 + dif * 0.08));
+  var cores = obterCoresChefao(fase);
+  var tipoChefe = obterTipoChefeFase(fase);
+  nomeAlertaChefe = tipoChefe === 'GRINCH'
+    ? 'O GRINCH CIBERNÉTICO SUPREMO'
+    : (tipoChefe === 'DEUS' ? 'DEUS DO NATAL' : (fase >= 20 || modoInfinito ? 'PAPAI NOEL SUPREMO S' + fase : 'PAPAI NOEL S' + fase));
   chefe = {
     x: 300, y: -110, alvoY: 145, vx: velBase,
     hp: vidaMax, hpVisual: vidaMax, maxHp: vidaMax,
-    t: 0, r: 54, final: (fase >= 20), inferno: isInferno, faseChefe: 1,
+    t: 0, r: 54, final: (dif >= 16 || modoInfinito), inferno: isInferno, faseChefe: 1,
     corAura: cores.aura, corPrim: cores.prim, hitFlash: 0,
     tipo: tipoChefe, nome: nomeAlertaChefe
   };
   tremor = isInferno ? 32 : (isHardcore ? 18 : 10);
   som(420, 'sawtooth', 0.35, 0.12, 180);
+}
+
+function dispararAtaqueChefe(ch, isHardcore, isInferno) {
+  var baseVel = isInferno ? 6.0 : (isHardcore ? 4.8 : 3.9);
+  var danoProj = isInferno ? 24 : (isHardcore ? 18 : 14);
+  var rage = ch.faseChefe === 2;
+
+  if (ch.tipo === 'DEUS') {
+    var qtdL = rage ? 7 : (isHardcore ? 5 : 3);
+    var angAlvo = Math.atan2(nave.y - ch.y, nave.x - ch.x);
+    for (var l = 0; l < qtdL; l++) {
+      var offL = (l - (qtdL - 1) / 2) * 0.18;
+      tChefe.push({
+        x: ch.x, y: ch.y + 34,
+        vx: Math.cos(angAlvo + offL) * (baseVel + 1.4),
+        vy: Math.sin(angAlvo + offL) * (baseVel + 1.4),
+        cor: '#ffd700', dano: danoProj, estilo: 'LANCA', rot: angAlvo + offL
+      });
+    }
+    if (rage || isHardcore) {
+      var qtdAnel = rage ? 10 : 6;
+      for (var a = 0; a < qtdAnel; a++) {
+        var angA = (Math.PI * 2 / qtdAnel) * a + (ch.t * 0.05);
+        tChefe.push({
+          x: ch.x, y: ch.y + 10,
+          vx: Math.cos(angA) * (baseVel * 0.72),
+          vy: Math.sin(angA) * (baseVel * 0.72),
+          cor: '#a855f7', dano: danoProj - 2, estilo: 'ANEL', rot: 0
+        });
+      }
+    }
+    som(320, 'triangle', 0.15, 0.06, 180);
+  } else if (ch.tipo === 'GRINCH') {
+    var qtdG = rage ? 8 : (isHardcore ? 5 : 4);
+    for (var g = 0; g < qtdG; g++) {
+      var angG = (Math.PI / 2) + ((g - (qtdG - 1) / 2) * 0.24);
+      tChefe.push({
+        x: ch.x, y: ch.y + 36,
+        vx: Math.cos(angG) * (baseVel * 0.9),
+        vy: Math.sin(angG) * (baseVel * 0.9),
+        cor: '#00ff44', dano: danoProj, estilo: 'TOXICO', faseOnda: g * 1.1, t: 0
+      });
+    }
+    som(110, 'sawtooth', 0.14, 0.06, 65);
+  } else {
+    var qtdN = rage ? 10 : (isInferno ? 7 : (isHardcore ? 5 : 3));
+    var giro = Math.sin(ch.t * 0.06) * 0.35;
+    for (var n = 0; n < qtdN; n++) {
+      var angN = (Math.PI / 2) + giro + ((n - (qtdN - 1) / 2) * 0.22);
+      tChefe.push({
+        x: ch.x, y: ch.y + 34,
+        vx: Math.cos(angN) * baseVel,
+        vy: Math.sin(angN) * baseVel,
+        cor: n % 2 === 0 ? ch.corAura : ch.corPrim,
+        dano: danoProj, estilo: 'ESTRELA', rot: 0
+      });
+    }
+    som(160, 'square', 0.12, 0.06);
+  }
 }
 
 function atualizarHUD() {
@@ -481,7 +588,10 @@ function sofrerDano(dano) {
   if (nave.hp <= 0) {
     nave.hp = 0;
     atualizarHUD();
-    encerrarPartida('DERROTA!', 'Sua nave foi destruída no setor ' + fase + '. Salve seu recorde:', 'REINICIAR');
+    var msgDerrota = modoInfinito
+      ? 'Você chegou até a Onda Infinita ' + fase + '. Salve seu recorde:'
+      : 'Sua nave foi destruída no setor ' + fase + '. Salve seu recorde:';
+    encerrarPartida('DERROTA!', msgDerrota, 'REINICIAR');
   }
 }
 
@@ -545,12 +655,16 @@ function atualizarJogo() {
     if (bulletTimeCooldown < 120) bulletTimeCooldown = Math.min(120, bulletTimeCooldown + recBt);
   }
 
+  var dif = obterNivelDificuldade();
+  var isHardcore = (dif >= 15), isInferno = (dif >= 19);
+
   q += multiplicadorTempo;
   if (tremor > 0) tremor--;
   if (flashTela > 0) flashTela = Math.max(0, flashTela - 0.05);
   if (raioFlash > 0) raioFlash = Math.max(0, raioFlash - 0.06);
-  if (fase >= 19 && Math.random() < 0.008) raioFlash = 0.45;
+  if (isInferno && Math.random() < 0.008) raioFlash = 0.45;
   if (alertaChefeT > 0) alertaChefeT -= multiplicadorTempo;
+  if (bannerOndaT > 0) bannerOndaT -= multiplicadorTempo;
   if (nave.escudoT > 0) nave.escudoT -= multiplicadorTempo;
   if (nave.laserT > 0) nave.laserT -= multiplicadorTempo;
   if (nave.dashT > 0) nave.dashT -= multiplicadorTempo;
@@ -664,7 +778,6 @@ function atualizarJogo() {
     }
   }
 
-  var isHardcore = (fase >= 15), isInferno = (fase >= 19);
   var freqMeteoro = isInferno ? 75 : (isHardcore ? 110 : 180);
   if (Math.floor(q) % freqMeteoro === 0 && Math.random() < (isHardcore ? 0.85 : 0.6)) {
     for (var mt = 0; mt < (isInferno ? 2 : 1); mt++) {
@@ -691,18 +804,18 @@ function atualizarJogo() {
     if (met.y > 790) meteoros.splice(i, 1);
   }
 
-  var freqSpawn = isInferno ? (chefeOn ? 18 : 8) : (isHardcore ? (chefeOn || miniChefeOn ? 26 : 11) : (chefeOn || miniChefeOn ? 45 : Math.max(14, 38 - fase * 1.2)));
+  var freqSpawn = isInferno ? (chefeOn ? 18 : 8) : (isHardcore ? (chefeOn || miniChefeOn ? 26 : 11) : (chefeOn || miniChefeOn ? 45 : Math.max(14, 38 - dif * 1.2)));
   if (Math.floor(q) % Math.max(4, Math.floor(freqSpawn)) === 0 && (!chefeOn || isHardcore)) {
     for (var s = 0; s < (isInferno ? 3 : (isHardcore ? 2 : 1)); s++) {
       var formaId = Math.floor(Math.random() * 5), coresMonstros = ['#ff0055', '#00f3ff', '#ffee00', '#00ff88', '#a855f7'];
       var corEscohida = coresMonstros[Math.floor(Math.random() * coresMonstros.length)];
       var tipoEsp = Math.random() < (isInferno ? 0.65 : (isHardcore ? 0.55 : 0.35)) ? (Math.random() < 0.5 ? 6 : 7) : 1;
-      var hpInimigo = tipoEsp === 6 ? (isHardcore ? 28 + fase * 2 : 15) : (isHardcore ? (55 + fase * 10) : (25 + fase * 5));
+      var hpInimigo = tipoEsp === 6 ? (isHardcore ? 28 + dif * 2 : 15) : (isHardcore ? (55 + dif * 10) : (25 + dif * 5));
       inimigos.push({
         x: 40 + Math.random() * 520,
         y: -30 - (s * 28),
-        vx: tipoEsp === 6 ? (Math.random() - 0.5) * (isHardcore ? 6.5 : 5) : (Math.random() - 0.5) * (2.2 + fase * 0.16),
-        vy: tipoEsp === 6 ? (5.2 + fase * 0.24) : (2.6 + fase * 0.11),
+        vx: tipoEsp === 6 ? (Math.random() - 0.5) * (isHardcore ? 6.5 : 5) : (Math.random() - 0.5) * (2.2 + dif * 0.16),
+        vy: tipoEsp === 6 ? (5.2 + dif * 0.24) : (2.6 + dif * 0.11),
         hp: hpInimigo, maxHp: hpInimigo,
         r: 20 + Math.random() * 8,
         forma: tipoEsp === 6 ? 0 : formaId,
@@ -775,13 +888,20 @@ function atualizarJogo() {
     if (miniChefe.y < miniChefe.alvoY) miniChefe.y += 2 * multiplicadorTempo;
     if (miniChefe.x < 70 || miniChefe.x > 530) miniChefe.vx *= -1;
     if (Math.floor(q) % (isHardcore ? 36 : 55) === 0) {
-      tChefe.push({ x: miniChefe.x, y: miniChefe.y + 20, vx: 0, vy: isHardcore ? 6.0 : 5.2, cor: miniChefe.corAura, dano: isHardcore ? 22 : 18 });
+      var estMini = miniChefe.tipo === 'GRINCH' ? 'TOXICO' : (miniChefe.tipo === 'DEUS' ? 'LANCA' : 'ESTRELA');
+      tChefe.push({
+        x: miniChefe.x, y: miniChefe.y + 20, vx: 0, vy: isHardcore ? 6.0 : 5.2,
+        cor: miniChefe.corAura, dano: isHardcore ? 22 : 18, estilo: estMini, rot: Math.PI / 2, faseOnda: 0, t: 0
+      });
     }
     if (miniChefe.hp <= 0) {
       hitstop = 4;
       criarParticulas(miniChefe.x, miniChefe.y, miniChefe.corAura, 25, true);
       som(120, 'sawtooth', 0.6, 0.18, 30);
-      pontos += 1200;
+      pontos += Math.round(1200 * obterMultPontos());
+      if (modoInfinito) {
+        itens.push({ x: miniChefe.x, y: miniChefe.y, vy: 2.4, tipo: nave.arma < 6 ? 'ARMA' : 'ESCUDO' });
+      }
       miniChefeOn = false;
       miniChefe = null;
     }
@@ -794,7 +914,7 @@ function atualizarJogo() {
     if (en.hitFlash > 0) en.hitFlash--;
     if (en.especial === 7 && Math.floor(en.t) % (isInferno ? 36 : (isHardcore ? 46 : 65)) === 0) {
       var angIn = Math.atan2(nave.y - en.y, nave.x - en.x), velTiroIn = isHardcore ? 6.0 : 4.8;
-      tChefe.push({ x: en.x, y: en.y + 10, vx: Math.cos(angIn) * velTiroIn, vy: Math.sin(angIn) * velTiroIn, cor: '#a855f7', dano: isHardcore ? 20 : 16 });
+      tChefe.push({ x: en.x, y: en.y + 10, vx: Math.cos(angIn) * velTiroIn, vy: Math.sin(angIn) * velTiroIn, cor: '#a855f7', dano: isHardcore ? 20 : 16, estilo: 'ORBE' });
     }
     en.x += en.vx * multiplicadorTempo;
     en.y += en.vy * multiplicadorTempo;
@@ -803,7 +923,7 @@ function atualizarJogo() {
 
     if (en.hp <= 0) {
       desbloquearConquista('sangue');
-      pontos += (20 + fase * 4) * combo;
+      pontos += Math.round((20 + dif * 4) * combo * obterMultPontos());
       totalAbatesPartida++;
       combo = Math.min(10, combo + 1);
       if (combo >= 10) desbloquearConquista('combo');
@@ -812,7 +932,8 @@ function atualizarJogo() {
       abates++;
       criarParticulas(en.x, en.y, en.cor, 10, true);
       som(180, 'sawtooth', 0.14, 0.06);
-      if (Math.random() < 0.25) {
+      var chanceDrop = modoInfinito ? 0.32 : 0.25;
+      if (Math.random() < chanceDrop) {
         var tiposItem = ['ARMA', 'ARMA', 'HP', 'ESCUDO', 'ULT', 'BOMBA'];
         itens.push({ x: en.x, y: en.y, vy: 2.6, tipo: tiposItem[Math.floor(Math.random() * tiposItem.length)] });
       }
@@ -842,7 +963,7 @@ function atualizarJogo() {
     if (chefe.final && chefe.hp <= chefe.maxHp * 0.5 && chefe.faseChefe === 1) {
       chefe.faseChefe = 2;
       chefe.corAura = '#00ff88';
-      chefe.vx *= 1.4;
+      chefe.vx *= 1.35;
       tremor = 22;
       flashTela = 0.4;
     }
@@ -850,28 +971,13 @@ function atualizarJogo() {
     if (chefe.tipo === 'DEUS' && Math.floor(chefe.t) % 130 === 0) {
       raiosChefe.push({ x: nave.x, avisoT: 48, ativoT: 26 });
     }
-    if (chefe.tipo === 'GRINCH' && Math.floor(chefe.t) % 110 === 0) {
+    if (chefe.tipo === 'GRINCH' && Math.floor(chefe.t) % 105 === 0) {
       bombasChefe.push({ x: chefe.x, y: chefe.y + 30, vy: 3.4, timer: 55 });
     }
 
-    var freqAtaqueChefe = isInferno ? 14 : (isHardcore ? 38 : 90);
-    if (Math.floor(chefe.t) % (freqAtaqueChefe + Math.floor(Math.random() * 20)) === 0) {
-      if (isInferno || chefe.faseChefe === 2) {
-        var qtd = chefe.faseChefe === 2 ? 12 : 8;
-        for (var k = 0; k < qtd; k++) {
-          var ang = (Math.PI / 2) + ((k - (qtd - 1) / 2) * 0.2);
-          tChefe.push({ x: chefe.x, y: chefe.y + 42, vx: Math.cos(ang) * 6.2, vy: Math.sin(ang) * 6.2, cor: chefe.corPrim, dano: 25 });
-        }
-      } else if (isHardcore) {
-        for (var k = 0; k < 5; k++) {
-          var angH = (Math.PI / 2) + ((k - 2) * 0.24);
-          tChefe.push({ x: chefe.x, y: chefe.y + 36, vx: Math.cos(angH) * 5.0, vy: Math.sin(angH) * 5.0, cor: chefe.corAura, dano: 18 });
-        }
-      } else {
-        var angMirado = Math.atan2(nave.y - chefe.y, nave.x - chefe.x) + (Math.random() - 0.5) * 0.4;
-        tChefe.push({ x: chefe.x, y: chefe.y + 26, vx: Math.cos(angMirado) * 3.8, vy: Math.sin(angMirado) * 3.8, cor: chefe.corAura, dano: 12 });
-      }
-      som(140, 'square', 0.12, 0.06);
+    var freqAtaqueChefe = isInferno ? 22 : (isHardcore ? 42 : 70);
+    if (Math.floor(chefe.t) % (freqAtaqueChefe + Math.floor(Math.random() * 18)) === 0) {
+      dispararAtaqueChefe(chefe, isHardcore, isInferno);
     }
   }
 
@@ -891,9 +997,9 @@ function atualizarJogo() {
     bm.timer -= multiplicadorTempo;
     if (bm.timer <= 0) {
       criarParticulas(bm.x, bm.y, '#00ff44', 14, true);
-      var dirs = [[0, -6], [0, 6], [-6, 0], [6, 0]];
-      for (var d = 0; d < 4; d++) {
-        tChefe.push({ x: bm.x, y: bm.y, vx: dirs[d][0], vy: dirs[d][1], cor: '#00ff44', dano: 22 });
+      var dirs = [[0, -6], [0, 6], [-6, 0], [6, 0], [-4.2, -4.2], [4.2, -4.2], [-4.2, 4.2], [4.2, 4.2]];
+      for (var d = 0; d < dirs.length; d++) {
+        tChefe.push({ x: bm.x, y: bm.y, vx: dirs[d][0], vy: dirs[d][1], cor: '#00ff44', dano: 22, estilo: 'ESTILHACO', rot: Math.atan2(dirs[d][1], dirs[d][0]) });
       }
       bombasChefe.splice(i, 1);
     }
@@ -901,8 +1007,15 @@ function atualizarJogo() {
 
   for (var i = tChefe.length - 1; i >= 0; i--) {
     var tc = tChefe[i];
-    tc.x += tc.vx * multiplicadorTempo;
-    tc.y += tc.vy * multiplicadorTempo;
+    tc.t = (tc.t || 0) + multiplicadorTempo;
+    if (tc.estilo === 'TOXICO') {
+      tc.x += (tc.vx + Math.sin(tc.t * 0.16 + (tc.faseOnda || 0)) * 2.4) * multiplicadorTempo;
+      tc.y += tc.vy * multiplicadorTempo;
+    } else {
+      tc.x += tc.vx * multiplicadorTempo;
+      tc.y += tc.vy * multiplicadorTempo;
+    }
+    if (tc.estilo === 'ESTRELA') tc.rot = (tc.rot || 0) + 0.18 * multiplicadorTempo;
     if (Math.hypot(tc.x - nave.x, tc.y - nave.y) < 20) {
       sofrerDano(tc.dano || 15);
       tChefe.splice(i, 1);
@@ -959,10 +1072,16 @@ function atualizarJogo() {
     if (fase >= 19) desbloquearConquista('inferno');
     criarParticulas(chefe.x, chefe.y, chefe.corAura, 35, true);
     som(70, 'sawtooth', 0.9, 0.2, 20);
-    pontos += 4000 * fase;
+    pontos += Math.round(4000 * fase * obterMultPontos());
     chefeOn = false; chefe = null; raiosChefe = []; bombasChefe = [];
-    if (modoInfinito) encerrarPartida('SETOR INFINITO ' + fase + ' CONCLUÍDO!', 'Prepare-se para a próxima onda suprema!', 'PROX');
-    else if (fase === 20) encerrarPartida('FASE SECRETA 21 DESBLOQUEADA!', 'Derrote o Deus do Natal Cibernético!', 'PROX');
+    if (modoInfinito) {
+      nave.hp = Math.min(nave.maxHp || 100, nave.hp + 25);
+      var proxOnda = fase + 1;
+      iniciarFase(proxOnda, true);
+      textoBannerOnda = 'ONDA ∞ ' + proxOnda + ' • BÔNUS ' + obterMultPontos().toFixed(2) + 'x';
+      bannerOndaT = 130;
+      som(880, 'sine', 0.35, 0.12, 1320);
+    } else if (fase === 20) encerrarPartida('FASE SECRETA 21 DESBLOQUEADA!', 'Derrote o Deus do Natal Cibernético!', 'PROX');
     else if (fase === 21) encerrarPartida('BATALHA FINAL LIBERADA!', 'Enfrente o Grinch Cibernético no Setor 22!', 'PROX');
     else if (fase >= 22) {
       desbloquearConquista('lenda');
@@ -1012,12 +1131,87 @@ function desenharInimigoForma(en) {
   ctx.lineWidth = 1.8;
   ctx.stroke();
   ctx.restore();
-  if (fase >= 15 && en.hp < en.maxHp) {
+  if (obterNivelDificuldade() >= 15 && en.hp < en.maxHp) {
     ctx.fillStyle = 'rgba(0,0,0,0.7)';
     ctx.fillRect(-16, -en.r - 9, 32, 4);
     ctx.fillStyle = en.cor;
     ctx.fillRect(-16, -en.r - 9, 32 * Math.max(0, en.hp / en.maxHp), 4);
   }
+}
+
+function desenharProjetilChefe(tc) {
+  ctx.save();
+  ctx.translate(tc.x, tc.y);
+  if (tc.estilo === 'LANCA') {
+    ctx.rotate(tc.rot || Math.PI / 2);
+    ctx.fillStyle = tc.cor || '#ffd700';
+    ctx.beginPath();
+    ctx.moveTo(14, 0);
+    ctx.lineTo(-10, -5);
+    ctx.lineTo(-6, 0);
+    ctx.lineTo(-10, 5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(-6, -1.5, 14, 3);
+  } else if (tc.estilo === 'ANEL') {
+    ctx.strokeStyle = tc.cor || '#a855f7';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(0, 0, 9, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(0, 0, 3, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (tc.estilo === 'ESTRELA') {
+    ctx.rotate(tc.rot || 0);
+    ctx.fillStyle = tc.cor || '#ff0055';
+    ctx.beginPath();
+    for (var s = 0; s < 8; s++) {
+      var rSt = s % 2 === 0 ? 10 : 4.5;
+      var angS = (Math.PI / 4) * s;
+      if (s === 0) ctx.moveTo(Math.cos(angS) * rSt, Math.sin(angS) * rSt);
+      else ctx.lineTo(Math.cos(angS) * rSt, Math.sin(angS) * rSt);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(0, 0, 3, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (tc.estilo === 'TOXICO') {
+    ctx.fillStyle = '#00ff44';
+    ctx.beginPath();
+    ctx.arc(0, 0, 8.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#ffee00';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.fillStyle = '#052e16';
+    ctx.beginPath();
+    ctx.arc(0, 0, 3, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (tc.estilo === 'ESTILHACO') {
+    ctx.rotate(tc.rot || 0);
+    ctx.fillStyle = '#00ff44';
+    ctx.beginPath();
+    ctx.moveTo(10, 0);
+    ctx.lineTo(-6, -4);
+    ctx.lineTo(-6, 4);
+    ctx.closePath();
+    ctx.fill();
+  } else {
+    ctx.fillStyle = tc.cor || '#ff0055';
+    ctx.beginPath();
+    ctx.arc(0, 0, 7.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(0, 0, 3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
 }
 
 function desenharChefeEspecial(obj) {
@@ -1174,7 +1368,8 @@ function desenharJogo() {
     else ctx.fillRect(st.x, st.y, st.r * 1.5, st.r * 1.5);
   }
 
-  ctx.fillStyle = fase >= 22 ? 'rgba(0,255,136,0.35)' : (fase >= 19 ? 'rgba(255,85,0,0.35)' : 'rgba(255,255,255,0.3)');
+  var tipoClima = obterTipoChefeFase(fase);
+  ctx.fillStyle = tipoClima === 'GRINCH' ? 'rgba(0,255,136,0.35)' : (tipoClima === 'DEUS' ? 'rgba(255,215,0,0.35)' : (obterNivelDificuldade() >= 19 ? 'rgba(255,85,0,0.35)' : 'rgba(255,255,255,0.3)'));
   for (var i = 0; i < clima.length; i++) {
     var cl = clima[i];
     cl.x += cl.vx;
@@ -1255,15 +1450,7 @@ function desenharJogo() {
     }
   }
   for (var i = 0; i < tChefe.length; i++) {
-    var tc = tChefe[i];
-    ctx.fillStyle = tc.cor || '#ff0055';
-    ctx.beginPath();
-    ctx.arc(tc.x, tc.y, 7.5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.arc(tc.x, tc.y, 3, 0, Math.PI * 2);
-    ctx.fill();
+    desenharProjetilChefe(tChefe[i]);
   }
   ctx.restore();
 
@@ -1394,6 +1581,17 @@ function desenharJogo() {
     ctx.strokeStyle = 'rgba(255, 0, 50, ' + (0.35 + Math.sin(q * 0.2) * 0.25) + ')';
     ctx.lineWidth = 14;
     ctx.strokeRect(0, 0, 600, 760);
+  }
+  if (bannerOndaT > 0) {
+    ctx.fillStyle = 'rgba(0, 20, 45, 0.82)';
+    ctx.fillRect(80, 120, 440, 46);
+    ctx.strokeStyle = '#00f3ff';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(80, 120, 440, 46);
+    ctx.fillStyle = '#ffee00';
+    ctx.font = '900 16px Arial';
+    ctx.textAlign = 'center';
+    ctx.fillText(textoBannerOnda, 300, 149);
   }
   if (alertaChefeT > 0) {
     var blink = Math.floor(alertaChefeT / 8) % 2 === 0;
@@ -1660,8 +1858,11 @@ document.getElementById('btn-endless').onclick = function() {
   modoInfinito = true;
   try { localStorage.setItem('wm_n', document.getElementById('nome-inicio').value.trim() || 'Piloto'); } catch (e) {}
   resetarEstadoPartida();
+  nave.arma = 2;
   document.getElementById('start-screen').classList.add('hidden');
-  iniciarFase(23);
+  iniciarFase(1);
+  textoBannerOnda = 'MODO INFINITO • ONDA ∞ 1';
+  bannerOndaT = 110;
   estado = 'JOGANDO';
 };
 
@@ -1671,6 +1872,12 @@ document.getElementById('btn-ok').onclick = function() {
   if (modo === 'PROX') {
     nave.hp = Math.min(nave.maxHp || 100, nave.hp + 25);
     iniciarFase(fase + 1);
+  } else if (modoInfinito) {
+    resetarEstadoPartida();
+    nave.arma = 2;
+    iniciarFase(1);
+    textoBannerOnda = 'MODO INFINITO • ONDA ∞ 1';
+    bannerOndaT = 110;
   } else {
     modoInfinito = false;
     resetarEstadoPartida();
